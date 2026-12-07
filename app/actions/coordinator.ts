@@ -1,9 +1,11 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { getAuthorizedUser } from "@/lib/auth";
 import { createEquipment, equipmentNameExists, getEquipmentById, updateEquipment } from "@/lib/equipment";
 import { approveRequest, cancelRequest, denyRequest, getConflictReport, getRequestById } from "@/lib/requests";
 import { revalidateAfterEquipmentChange, revalidateAfterRequestChange } from "@/lib/revalidate";
+import { setApiEnabled } from "@/lib/settings";
 import { EQUIPMENT_STATUSES, type ActionResult, type EquipmentStatus } from "@/lib/types";
 
 /**
@@ -130,4 +132,18 @@ export async function updateEquipmentAction(
   updateEquipment(id, { totalQuantity, status, statusNote: statusNote || null });
   revalidateAfterEquipmentChange();
   return { ok: true, message: `Saved ${item.name}.` };
+}
+
+/** Server action: enable or disable the public read-only API endpoints. */
+export async function toggleApiAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const user = await getAuthorizedUser("coordinator");
+  if (!user) return { ok: false, message: "Only a signed-in Coordinator can change API settings." };
+
+  const nextEnabled = formData.get("enabled") === "true";
+  setApiEnabled(nextEnabled, user.name);
+  revalidatePath("/coordinator/settings");
+  return {
+    ok: true,
+    message: nextEnabled ? "Public equipment API is now enabled." : "Public equipment API is now disabled (returns HTTP 503).",
+  };
 }
