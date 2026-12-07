@@ -1,0 +1,50 @@
+"use server";
+
+import { todayLocal } from "@/lib/dates";
+import { checkOutRequest, getRequestById, returnRequest } from "@/lib/requests";
+import { revalidateAfterRequestChange } from "@/lib/revalidate";
+import type { ActionResult } from "@/lib/types";
+
+// TEMPORARY until login is added: every depot action is recorded under this name.
+async function depotStaffName(): Promise<string> {
+  return "Depot Staff";
+}
+
+function readNote(formData: FormData): string | null | { error: string } {
+  const note = String(formData.get("note") ?? "").trim();
+  if (note.length > 300) return { error: "Keep the note under 300 characters." };
+  return note || null;
+}
+
+/** Server action: Depot Staff hand an APPROVED request's equipment to the requester. */
+export async function checkOutAction(_prev: ActionResult<"note">, formData: FormData): Promise<ActionResult<"note">> {
+  const actor = await depotStaffName();
+  const request = getRequestById(Number(formData.get("requestId")));
+  if (!request) return { ok: false, message: "That request no longer exists." };
+  if (request.status !== "approved") {
+    return { ok: false, message: "Only approved requests can be checked out. It may have been cancelled or already picked up." };
+  }
+  const note = readNote(formData);
+  if (note && typeof note === "object") return { ok: false, fieldErrors: { note: note.error } };
+  if (request.neededUntil < todayLocal() && formData.get("confirmLate") !== "on") {
+    return { ok: false, message: "This booking's dates have already passed. Tick the box to confirm the pickup anyway." };
+  }
+
+  if (!checkOutRequest(request.id, actor, note)) return { ok: false, message: "Could not record the pickup - please refresh." };
+  revalidateAfterRequestChange(request.trackingCode);
+  return { ok: true, message: `${request.trackingCode} checked out to ${request.requesterName}.` };
+}
+
+/** Server action: Depot Staff receive the equipment back. */
+export async function returnAction(_prev: ActionResult<"note">, formData: FormData): Promise<ActionResult<"note">> {
+  const actor = await depotStaffName();
+  const request = getRequestById(Number(formData.get("requestId")));
+  if (!request) return { ok: false, message: "That request no longer exists." };
+  if (request.status !== "checked_out") return { ok: false, message: "Only checked-out equipment can be returned." };
+  const note = readNote(formData);
+  if (note && typeof note === "object") return { ok: false, fieldErrors: { note: note.error } };
+
+  if (!returnRequest(request.id, actor, note)) return { ok: false, message: "Could not record the return - please refresh." };
+  revalidateAfterRequestChange(request.trackingCode);
+  return { ok: true, message: `${request.trackingCode} returned.` };
+}
