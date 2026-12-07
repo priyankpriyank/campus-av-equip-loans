@@ -5,9 +5,13 @@ import { getRequestableEquipment } from "@/lib/equipment";
 
 export const metadata: Metadata = { title: "Request equipment" };
 
-export default async function RequestPage({ searchParams }: PageProps<"/request">) {
+export default async function RequestPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ item?: string }>;
+}) {
   const { item } = await searchParams;
-  const equipment = getRequestableEquipment();
+  const equipment = await getRequestableEquipment();
   const initialEquipmentId = typeof item === "string" ? Number(item) : undefined;
 
   return (

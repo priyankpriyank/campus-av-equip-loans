@@ -9,16 +9,19 @@ import { daysBetween, formatDateTime, formatRange, todayLocal } from "@/lib/date
 import { getConflictReport, getEvents, getRequestById, isOverdue, wasReturnedLate } from "@/lib/requests";
 
 export const metadata: Metadata = { title: "Review request" };
-export const dynamic = "force-dynamic";
 
-export default async function CoordinatorRequestDetailPage({ params }: PageProps<"/coordinator/requests/[id]">) {
+export default async function CoordinatorRequestDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   const { id: rawId } = await params;
   const id = Number(rawId);
-  const request = Number.isInteger(id) ? getRequestById(id) : null;
+  const request = Number.isInteger(id) ? await getRequestById(id) : null;
   if (!request) notFound();
 
-  const events = getEvents(request.id);
-  const report = getConflictReport(request);
+  const events = await getEvents(request.id);
+  const report = await getConflictReport(request);
   const today = todayLocal();
   const overdue = isOverdue(request, today);
   const late = wasReturnedLate(request);

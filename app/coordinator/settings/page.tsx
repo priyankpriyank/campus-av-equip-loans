@@ -4,17 +4,16 @@ import { formatDateTime } from "@/lib/dates";
 import { getSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "API & Settings" };
-export const dynamic = "force-dynamic";
 
-const ENDPOINTS = [
+const ENDPOINTS: [string, string][] = [
   ["/api/equipment", "Returns the full list of borrowable equipment with live on-shelf counts."],
   ["/api/equipment/search?q=mic", "Searches equipment by keyword across name, category and description."],
   ["/api/equipment/search?category=Audio", "Filters equipment by category."],
   ["/api/equipment/search?available=true", "Returns only items with at least one unit currently on the shelf."],
-] as const;
+];
 
-export default function CoordinatorSettingsPage() {
-  const settings = getSettings();
+export default async function CoordinatorSettingsPage() {
+  const settings = await getSettings();
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">

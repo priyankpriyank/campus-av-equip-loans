@@ -14,14 +14,17 @@ export const metadata: Metadata = { title: "Available equipment" };
  */
 export const revalidate = 300;
 
-export default function EquipmentPage() {
-  const items = getEquipmentWithAvailability();
+export default async function EquipmentPage() {
+  const items = await getEquipmentWithAvailability();
   const generatedAt = new Date().toISOString();
 
-  const byCategory = items.reduce<Record<string, EquipmentWithAvailability[]>>((acc, item) => {
-    (acc[item.category] ??= []).push(item);
-    return acc;
-  }, {});
+  const byCategory: { [category: string]: EquipmentWithAvailability[] } = {};
+  for (const item of items) {
+    if (!byCategory[item.category]) {
+      byCategory[item.category] = [];
+    }
+    byCategory[item.category].push(item);
+  }
   const onShelf = items.reduce((n, i) => n + i.availableNow, 0);
 
   return (

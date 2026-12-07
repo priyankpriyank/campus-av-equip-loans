@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useState } from "react";
 import { toggleApiAction } from "@/app/actions/coordinator";
 import type { ActionResult } from "@/lib/types";
 
@@ -8,13 +8,21 @@ interface ApiToggleFormProps {
   apiEnabled: boolean;
 }
 
-const INITIAL: ActionResult = { ok: false };
-
 export default function ApiToggleForm({ apiEnabled }: ApiToggleFormProps) {
-  const [state, action, pending] = useActionState(toggleApiAction, INITIAL);
+  const [state, setState] = useState<ActionResult>({ ok: false });
+  const [pending, setPending] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setPending(true);
+    const formData = new FormData(e.currentTarget);
+    const response = await toggleApiAction(formData);
+    setState(response);
+    setPending(false);
+  }
 
   return (
-    <form action={action} className="space-y-3">
+    <form onSubmit={handleSubmit} className="space-y-3">
       <input type="hidden" name="enabled" value={apiEnabled ? "false" : "true"} />
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">

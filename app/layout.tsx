@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import NavBar from "@/components/NavBar";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 // Reading cookies here would make every page dynamic and break the statically
 // generated equipment catalogue and status pages. Staff-only layouts show
 // the signed-in user instead.
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="h-full antialiased">
       <body className="flex min-h-full flex-col">
@@ -24,24 +25,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/" className="text-lg font-bold tracking-tight">
               Campus AV &amp; Equipment Loans
             </Link>
-            <nav className="flex flex-wrap items-center gap-1 text-sm font-medium">
-              <Link className="rounded px-3 py-1.5 hover:bg-white/15" href="/equipment">
-                Equipment
-              </Link>
-              <Link className="rounded px-3 py-1.5 hover:bg-white/15" href="/request">
-                Request
-              </Link>
-              <Link className="rounded px-3 py-1.5 hover:bg-white/15" href="/status">
-                Check status
-              </Link>
-              <span className="mx-1 hidden h-5 w-px bg-white/30 sm:inline-block" />
-              <Link className="rounded px-3 py-1.5 hover:bg-white/15" href="/coordinator">
-                Coordinator
-              </Link>
-              <Link className="rounded px-3 py-1.5 hover:bg-white/15" href="/depot">
-                Depot
-              </Link>
-            </nav>
+            <NavBar />
           </div>
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">{children}</main>

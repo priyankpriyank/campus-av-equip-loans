@@ -14,12 +14,9 @@ import {
 /**
  * Server action: a Requester submits a new loan request. No login required.
  * The client form already validated, but we validate again here because a
- * server action is just a public POST endpoint and can be called directly.
+ * server action can be called directly.
  */
-export async function submitLoanRequest(
-  _prev: ActionResult<LoanRequestField>,
-  formData: FormData,
-): Promise<ActionResult<LoanRequestField>> {
+export async function submitLoanRequest(formData: FormData): Promise<ActionResult> {
   const get = (k: LoanRequestField) => String(formData.get(k) ?? "");
   const values: LoanRequestFormValues = {
     requesterName: get("requesterName"),
@@ -32,13 +29,14 @@ export async function submitLoanRequest(
     neededUntil: get("neededUntil"),
   };
 
-  const fieldErrors = validateLoanRequest(values, getRequestableEquipment());
+  const equipment = await getRequestableEquipment();
+  const fieldErrors = validateLoanRequest(values, equipment);
   if (Object.keys(fieldErrors).length > 0) {
-    return { ok: false, message: "Please fix the highlighted fields.", fieldErrors };
+    return { ok: false, message: "Please fix the highlighted fields.", fieldErrors: { ...fieldErrors } };
   }
 
   try {
-    const { trackingCode } = createRequest(toLoanRequestInput(values));
+    const { trackingCode } = await createRequest(toLoanRequestInput(values));
     revalidateAfterRequestChange(trackingCode);
     return { ok: true, trackingCode, message: "Your request has been submitted." };
   } catch (err) {

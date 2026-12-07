@@ -5,9 +5,12 @@ import LoginForm from "@/components/LoginForm";
 import { getSession } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Staff sign in" };
-export const dynamic = "force-dynamic";
 
-export default async function LoginPage({ searchParams }: PageProps<"/login">) {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string }>;
+}) {
   const { callbackUrl } = await searchParams;
   const session = await getSession();
 

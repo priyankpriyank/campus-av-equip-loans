@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { decideRequestAction } from "@/app/actions/coordinator";
 import type { ActionResult } from "@/lib/types";
 
@@ -17,17 +17,29 @@ const QUICK_REASONS = [
   "Department has reached its share of this item for the period.",
 ];
 
-const INITIAL: ActionResult<"reason" | "acknowledge"> = { ok: false };
-
 /** The Coordinator's explicit approve / deny controls. Nothing here happens automatically. */
 export default function DecisionForm({ requestId, requiresAcknowledgement }: DecisionFormProps) {
-  const [state, action, pending] = useActionState(decideRequestAction, INITIAL);
   const [reason, setReason] = useState("");
+  const [acknowledge, setAcknowledge] = useState(false);
+  const [state, setState] = useState<ActionResult>({ ok: false });
+  const [pending, setPending] = useState(false);
+
+  async function handleDecision(decision: "approve" | "deny") {
+    setPending(true);
+    const formData = new FormData();
+    formData.set("requestId", String(requestId));
+    formData.set("decision", decision);
+    formData.set("reason", reason);
+    if (acknowledge) {
+      formData.set("acknowledge", "on");
+    }
+    const response = await decideRequestAction(formData);
+    setState(response);
+    setPending(false);
+  }
 
   return (
-    <form action={action} className="space-y-4">
-      <input type="hidden" name="requestId" value={requestId} />
-
+    <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
       {state.message && (
         <div
           role="status"
@@ -68,7 +80,13 @@ export default function DecisionForm({ requestId, requiresAcknowledgement }: Dec
       {requiresAcknowledgement && (
         <div>
           <label className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-            <input type="checkbox" name="acknowledge" className="mt-0.5 h-4 w-4" />
+            <input
+              type="checkbox"
+              name="acknowledge"
+              checked={acknowledge}
+              onChange={(e) => setAcknowledge(e.target.checked)}
+              className="mt-0.5 h-4 w-4"
+            />
             <span>I&apos;ve reviewed the warning above and still want to approve this request.</span>
           </label>
           {state.fieldErrors?.acknowledge && <p className="field-error">{state.fieldErrors.acknowledge}</p>}
@@ -76,10 +94,20 @@ export default function DecisionForm({ requestId, requiresAcknowledgement }: Dec
       )}
 
       <div className="flex flex-wrap gap-3">
-        <button type="submit" name="decision" value="approve" className="btn-success" disabled={pending}>
+        <button
+          type="button"
+          onClick={() => handleDecision("approve")}
+          className="btn-success"
+          disabled={pending}
+        >
           {pending ? "Saving…" : "Approve request"}
         </button>
-        <button type="submit" name="decision" value="deny" className="btn-danger" disabled={pending}>
+        <button
+          type="button"
+          onClick={() => handleDecision("deny")}
+          className="btn-danger"
+          disabled={pending}
+        >
           {pending ? "Saving…" : "Deny request"}
         </button>
       </div>

@@ -6,9 +6,12 @@ import { formatDate, formatDateTime, formatRange, todayLocal } from "@/lib/dates
 import { isOverdue, listRequests } from "@/lib/requests";
 
 export const metadata: Metadata = { title: "Depot desk" };
-export const dynamic = "force-dynamic";
 
-export default async function DepotPage({ searchParams }: PageProps<"/depot">) {
+export default async function DepotPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   const { q: rawQ } = await searchParams;
   const q = typeof rawQ === "string" ? rawQ.trim().toLowerCase() : "";
   const today = todayLocal();
@@ -16,8 +19,8 @@ export default async function DepotPage({ searchParams }: PageProps<"/depot">) {
   const matches = (r: { trackingCode: string; requesterName: string; equipmentName: string; department: string }) =>
     !q || [r.trackingCode, r.requesterName, r.equipmentName, r.department].some((f) => f.toLowerCase().includes(q));
 
-  const readyForPickup = listRequests(["approved"]).filter(matches);
-  const checkedOut = listRequests(["checked_out"]).filter(matches);
+  const readyForPickup = (await listRequests(["approved"])).filter(matches);
+  const checkedOut = (await listRequests(["checked_out"])).filter(matches);
   const overdueCount = checkedOut.filter((r) => isOverdue(r, today)).length;
 
   return (

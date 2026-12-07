@@ -3,24 +3,35 @@ import Link from "next/link";
 import StatusBadge from "@/components/StatusBadge";
 import { formatRange, todayLocal } from "@/lib/dates";
 import { countByStatus, getConflictReport, hasWarnings, isOverdue, listRequests, wasReturnedLate } from "@/lib/requests";
-import type { LoanStatus } from "@/lib/types";
+import type { ConflictReport, LoanStatus } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Coordinator dashboard" };
-export const dynamic = "force-dynamic";
 
 type FilterTab = "pending" | "overdue" | "active" | "all" | LoanStatus;
 
-export default async function CoordinatorPage({ searchParams }: PageProps<"/coordinator">) {
+export default async function CoordinatorPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const { tab: rawTab } = await searchParams;
   const tab = (typeof rawTab === "string" ? rawTab : "pending") as FilterTab;
-  const counts = countByStatus();
+  const counts = await countByStatus();
   const today = todayLocal();
 
-  let requests = listRequests();
-  if (tab === "pending") requests = listRequests(["pending"]);
-  else if (tab === "overdue") requests = listRequests(["checked_out"]).filter((r) => isOverdue(r, today));
-  else if (tab === "active") requests = listRequests(["approved", "checked_out"]);
-  else if (tab !== "all") requests = listRequests([tab]);
+  let requests = [];
+  if (tab === "pending") requests = await listRequests(["pending"]);
+  else if (tab === "overdue") requests = (await listRequests(["checked_out"])).filter((r) => isOverdue(r, today));
+  else if (tab === "active") requests = await listRequests(["approved", "checked_out"]);
+  else if (tab === "all") requests = await listRequests();
+  else requests = await listRequests([tab]);
+
+  const conflictReports: { [requestId: number]: ConflictReport } = {};
+  for (const r of requests) {
+    if (r.status === "pending") {
+      conflictReports[r.id] = await getConflictReport(r);
+    }
+  }
 
   const tabs: [FilterTab, string, number][] = [
     ["pending", "Pending review", counts.pending],
@@ -102,7 +113,7 @@ export default async function CoordinatorPage({ searchParams }: PageProps<"/coor
               {requests.map((r) => {
                 const overdue = isOverdue(r, today);
                 const late = wasReturnedLate(r);
-                const report = r.status === "pending" ? getConflictReport(r) : null;
+                const report = conflictReports[r.id] ?? null;
                 const flagged = report ? hasWarnings(report) : false;
 
                 return (

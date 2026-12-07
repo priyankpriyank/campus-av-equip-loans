@@ -3,11 +3,10 @@ import { EquipmentEditForm, NewEquipmentForm } from "@/components/coordinator/Eq
 import { getCategories, getEquipmentWithAvailability } from "@/lib/equipment";
 
 export const metadata: Metadata = { title: "Manage equipment" };
-export const dynamic = "force-dynamic";
 
-export default function CoordinatorEquipmentPage() {
-  const items = getEquipmentWithAvailability(true);
-  const categories = getCategories();
+export default async function CoordinatorEquipmentPage() {
+  const items = await getEquipmentWithAvailability(true);
+  const categories = await getCategories();
 
   return (
     <div className="space-y-8">

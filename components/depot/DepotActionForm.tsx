@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useState } from "react";
 import { checkOutAction, returnAction } from "@/app/actions/depot";
 import type { ActionResult } from "@/lib/types";
 
@@ -13,15 +13,23 @@ interface DepotActionFormProps {
   early?: boolean;
 }
 
-const INITIAL: ActionResult<"note"> = { ok: false };
-
 /** Pickup / return controls on the Depot desk. */
 export default function DepotActionForm({ requestId, kind, datesPassed = false, early = false }: DepotActionFormProps) {
-  const [state, action, pending] = useActionState(kind === "checkout" ? checkOutAction : returnAction, INITIAL);
+  const [state, setState] = useState<ActionResult>({ ok: false });
+  const [pending, setPending] = useState(false);
   const isCheckout = kind === "checkout";
 
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setPending(true);
+    const formData = new FormData(e.currentTarget);
+    const response = isCheckout ? await checkOutAction(formData) : await returnAction(formData);
+    setState(response);
+    setPending(false);
+  }
+
   return (
-    <form action={action} className="flex min-w-56 flex-col gap-2">
+    <form onSubmit={handleSubmit} className="flex min-w-56 flex-col gap-2">
       <input type="hidden" name="requestId" value={requestId} />
       <input
         name="note"

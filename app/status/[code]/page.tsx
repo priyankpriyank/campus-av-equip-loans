@@ -27,27 +27,33 @@ import type { PublicLoanRequest } from "@/lib/types";
  *   overdue at midnight without anyone touching it).
  */
 export const revalidate = 60;
-export const dynamicParams = true;
 
 const PRERENDER_COUNT = 25;
 
 export async function generateStaticParams() {
   try {
-    return getRecentTrackingCodes(PRERENDER_COUNT).map((code) => ({ code }));
+    const codes = await getRecentTrackingCodes(PRERENDER_COUNT);
+    return codes.map((code) => ({ code }));
   } catch {
     // Database not set up yet (e.g. building before `npm run setup`): render on demand instead.
     return [];
   }
 }
 
-function loadRequest(rawCode: string) {
+async function loadRequest(rawCode: string) {
   const code = decodeURIComponent(rawCode).trim().toUpperCase();
   if (!TRACKING_CODE_PATTERN.test(code)) return null;
-  const request = getRequestByCode(code);
-  return request ? { request: toPublicRequest(request), events: getEvents(request.id) } : null;
+  const request = await getRequestByCode(code);
+  if (!request) return null;
+  const events = await getEvents(request.id);
+  return { request: toPublicRequest(request), events };
 }
 
-export async function generateMetadata({ params }: PageProps<"/status/[code]">): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ code: string }>;
+}): Promise<Metadata> {
   const { code } = await params;
   return { title: `Request ${decodeURIComponent(code).toUpperCase()}` };
 }
@@ -112,9 +118,13 @@ function NextStep({ request, overdue, late }: { request: PublicLoanRequest; over
   }
 }
 
-export default async function RequestStatusPage({ params }: PageProps<"/status/[code]">) {
+export default async function RequestStatusPage({
+  params,
+}: {
+  params: Promise<{ code: string }>;
+}) {
   const { code } = await params;
-  const data = loadRequest(code);
+  const data = await loadRequest(code);
   if (!data) notFound();
 
   const { request, events } = data;
