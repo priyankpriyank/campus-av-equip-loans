@@ -1,14 +1,10 @@
 "use server";
 
+import { getAuthorizedUser } from "@/lib/auth";
 import { todayLocal } from "@/lib/dates";
 import { checkOutRequest, getRequestById, returnRequest } from "@/lib/requests";
 import { revalidateAfterRequestChange } from "@/lib/revalidate";
 import type { ActionResult } from "@/lib/types";
-
-// TEMPORARY until login is added: every depot action is recorded under this name.
-async function depotStaffName(): Promise<string> {
-  return "Depot Staff";
-}
 
 function readNote(formData: FormData): string | null | { error: string } {
   const note = String(formData.get("note") ?? "").trim();
@@ -18,7 +14,9 @@ function readNote(formData: FormData): string | null | { error: string } {
 
 /** Server action: Depot Staff hand an APPROVED request's equipment to the requester. */
 export async function checkOutAction(_prev: ActionResult<"note">, formData: FormData): Promise<ActionResult<"note">> {
-  const actor = await depotStaffName();
+  const user = await getAuthorizedUser("depot");
+  if (!user) return { ok: false, message: "Only signed-in Depot Staff can check equipment out." };
+  const actor = user.name;
   const request = getRequestById(Number(formData.get("requestId")));
   if (!request) return { ok: false, message: "That request no longer exists." };
   if (request.status !== "approved") {
@@ -37,7 +35,9 @@ export async function checkOutAction(_prev: ActionResult<"note">, formData: Form
 
 /** Server action: Depot Staff receive the equipment back. */
 export async function returnAction(_prev: ActionResult<"note">, formData: FormData): Promise<ActionResult<"note">> {
-  const actor = await depotStaffName();
+  const user = await getAuthorizedUser("depot");
+  if (!user) return { ok: false, message: "Only signed-in Depot Staff can check equipment back in." };
+  const actor = user.name;
   const request = getRequestById(Number(formData.get("requestId")));
   if (!request) return { ok: false, message: "That request no longer exists." };
   if (request.status !== "checked_out") return { ok: false, message: "Only checked-out equipment can be returned." };

@@ -1,14 +1,10 @@
 "use server";
 
+import { getAuthorizedUser } from "@/lib/auth";
 import { createEquipment, equipmentNameExists, getEquipmentById, updateEquipment } from "@/lib/equipment";
 import { approveRequest, cancelRequest, denyRequest, getConflictReport, getRequestById } from "@/lib/requests";
 import { revalidateAfterEquipmentChange, revalidateAfterRequestChange } from "@/lib/revalidate";
 import { EQUIPMENT_STATUSES, type ActionResult, type EquipmentStatus } from "@/lib/types";
-
-// TEMPORARY until login is added: every coordinator action is recorded under this name.
-async function coordinatorName(): Promise<string> {
-  return "Coordinator";
-}
 
 /**
  * Server action: the Coordinator's explicit approve / deny decision.
@@ -19,7 +15,9 @@ export async function decideRequestAction(
   _prev: ActionResult<"reason" | "acknowledge">,
   formData: FormData,
 ): Promise<ActionResult<"reason" | "acknowledge">> {
-  const actor = await coordinatorName();
+  const user = await getAuthorizedUser("coordinator");
+  if (!user) return { ok: false, message: "Only a signed-in Coordinator can approve or deny requests." };
+  const actor = user.name;
   const id = Number(formData.get("requestId"));
   const decision = String(formData.get("decision") ?? "");
   const reason = String(formData.get("reason") ?? "").trim();
@@ -62,7 +60,9 @@ export async function cancelRequestAction(
   _prev: ActionResult<"reason">,
   formData: FormData,
 ): Promise<ActionResult<"reason">> {
-  const actor = await coordinatorName();
+  const user = await getAuthorizedUser("coordinator");
+  if (!user) return { ok: false, message: "Only a signed-in Coordinator can cancel requests." };
+  const actor = user.name;
   const id = Number(formData.get("requestId"));
   const reason = String(formData.get("reason") ?? "").trim();
   const request = getRequestById(id);
@@ -82,7 +82,8 @@ export async function createEquipmentAction(
   _prev: ActionResult<EquipmentField>,
   formData: FormData,
 ): Promise<ActionResult<EquipmentField>> {
-  await coordinatorName();
+  const user = await getAuthorizedUser("coordinator");
+  if (!user) return { ok: false, message: "Only a signed-in Coordinator can manage equipment." };
   const name = String(formData.get("name") ?? "").trim();
   const category = String(formData.get("category") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
@@ -108,7 +109,8 @@ export async function updateEquipmentAction(
   _prev: ActionResult<EquipmentField>,
   formData: FormData,
 ): Promise<ActionResult<EquipmentField>> {
-  await coordinatorName();
+  const user = await getAuthorizedUser("coordinator");
+  if (!user) return { ok: false, message: "Only a signed-in Coordinator can manage equipment." };
   const id = Number(formData.get("equipmentId"));
   const item = getEquipmentById(id);
   if (!item) return { ok: false, message: "That item no longer exists." };
