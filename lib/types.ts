@@ -7,15 +7,24 @@
  */
 
 /** Lifecycle states a request can be in (replaces the free-text "Status" column). */
-export const LOAN_STATUSES = ["pending", "approved", "denied", "checked_out", "returned", "cancelled"] as const;
-export type LoanStatus = (typeof LOAN_STATUSES)[number];
+export type LoanStatus = "pending" | "approved" | "denied" | "checked_out" | "returned" | "cancelled";
+
+export const LOAN_STATUSES: LoanStatus[] = [
+  "pending",
+  "approved",
+  "denied",
+  "checked_out",
+  "returned",
+  "cancelled",
+];
 
 /** Staff roles that require a login. Requesters never need an account. */
 export type StaffRole = "coordinator" | "depot";
 
 /** Equipment availability as set by the Coordinator (e.g. pulled for maintenance). */
-export const EQUIPMENT_STATUSES = ["active", "maintenance", "retired"] as const;
-export type EquipmentStatus = (typeof EQUIPMENT_STATUSES)[number];
+export type EquipmentStatus = "active" | "maintenance" | "retired";
+
+export const EQUIPMENT_STATUSES: EquipmentStatus[] = ["active", "maintenance", "retired"];
 
 /** A borrowable item (or a pool of identical units) held at the Equipment Depot. */
 export interface Equipment {
@@ -72,16 +81,42 @@ export type LoanRequest = {
 };
 
 /** The subset of LoanRequest fields a requester fills in on the public form. */
-export type NewLoanRequestInput = Pick<
-  LoanRequest,
-  "requesterName" | "requesterEmail" | "department" | "equipmentId" | "quantity" | "purpose" | "neededFrom" | "neededUntil"
->;
+export interface NewLoanRequestInput {
+  requesterName: string;
+  requesterEmail: string;
+  department: string;
+  equipmentId: number;
+  quantity: number;
+  purpose: string;
+  neededFrom: string;
+  neededUntil: string;
+}
 
 /** The public, privacy-safe view of a request shown on the status lookup page. */
-export type PublicLoanRequest = Omit<LoanRequest, "requesterEmail" | "requesterName"> & {
+export interface PublicLoanRequest {
+  id: number;
+  trackingCode: string;
   /** e.g. "Sofia L." -- enough to recognise your own request without exposing details. */
   requesterDisplayName: string;
-};
+  department: string;
+  equipmentId: number;
+  equipmentName: string;
+  quantity: number;
+  purpose: string;
+  neededFrom: string;
+  neededUntil: string;
+  status: LoanStatus;
+  decisionReason: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  checkedOutBy: string | null;
+  checkedOutAt: string | null;
+  returnedBy: string | null;
+  returnedAt: string | null;
+  depotNotes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
 
 /** One entry in a request's history (audit trail shown on the status page). */
 export interface RequestEvent {
@@ -91,6 +126,17 @@ export interface RequestEvent {
   actor: string;
   note: string | null;
   createdAt: string;
+}
+
+/** Counts of loan requests by status for the Coordinator dashboard. */
+export interface StatusCounts {
+  pending: number;
+  approved: number;
+  denied: number;
+  checked_out: number;
+  returned: number;
+  cancelled: number;
+  overdue: number;
 }
 
 /** Information surfaced to the Coordinator to help decide; never decides by itself. */
@@ -120,10 +166,10 @@ export interface AppSettings {
 }
 
 /** Result shape returned by form server actions to client components. */
-export type ActionResult<TFields extends string = string> = {
+export interface ActionResult {
   ok: boolean;
   message?: string;
-  fieldErrors?: Partial<Record<TFields, string>>;
+  fieldErrors?: { [key: string]: string | undefined };
   /** Set on successful submission so the client can show / link to the status page. */
   trackingCode?: string;
-};
+}

@@ -1,5 +1,5 @@
-import crypto from "node:crypto";
-import { getDb, nowIso } from "./db";
+import type { Database } from "sqlite";
+import { openDB, nowIso } from "./db";
 import { addDays, localDateOf, todayLocal } from "./dates";
 import type {
   ConflictReport,
@@ -9,6 +9,7 @@ import type {
   NewLoanRequestInput,
   PublicLoanRequest,
   RequestEvent,
+  StatusCounts,
 } from "./types";
 
 interface LoanRequestRow {
@@ -70,13 +71,13 @@ const SELECT_REQUEST = `
 // ------------------------------------------------------------------ derived state
 
 /** Checked out and past the agreed return date. Derived, never stored, so it can't go stale. */
-export function isOverdue(r: Pick<LoanRequest, "status" | "neededUntil">, today = todayLocal()): boolean {
+export function isOverdue(r: { status: LoanStatus; neededUntil: string }, today = todayLocal()): boolean {
   return r.status === "checked_out" && r.neededUntil < today;
 }
 
 /** Returned after the agreed date (the spreadsheet's "Returned late" status). */
-export function wasReturnedLate(r: Pick<LoanRequest, "status" | "neededUntil" | "returnedAt">): boolean {
-  return r.status === "returned" && !!r.returnedAt && localDateOf(r.returnedAt) > r.neededUntil;
+export function wasReturnedLate(r: { status: LoanStatus; neededUntil: string; returnedAt: string | null }): boolean {
+  return r.status === "returned" && Boolean(r.returnedAt) && localDateOf(r.returnedAt!) > r.neededUntil;
 }
 
 // ------------------------------------------------------------------ tracking codes
@@ -84,9 +85,11 @@ export function wasReturnedLate(r: Pick<LoanRequest, "status" | "neededUntil" | 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I to avoid misreading
 
 export function generateTrackingCode(): string {
-  const bytes = crypto.randomBytes(6);
   let code = "EQ-";
-  for (const b of bytes) code += ALPHABET[b % ALPHABET.length];
+  for (let i = 0; i < 6; i++) {
+    const index = Math.floor(Math.random() * ALPHABET.length);
+    code += ALPHABET[index];
+  }
   return code;
 }
 
@@ -99,92 +102,142 @@ export function normaliseTrackingCode(input: string): string {
 
 // ------------------------------------------------------------------ reads
 
-export function getRequestById(id: number): LoanRequest | null {
-  const row = getDb().prepare(`${SELECT_REQUEST} WHERE r.id = ?`).get(id) as LoanRequestRow | undefined;
-  return row ? mapRequest(row) : null;
+export async function getRequestById(id: number): Promise<LoanRequest | null> {
+  const db = await openDB();
+  try {
+    const row = await db.get<LoanRequestRow>(`${SELECT_REQUEST} WHERE r.id = ?`, [id]);
+    return row ? mapRequest(row) : null;
+  } finally {
+    await db.close();
+  }
 }
 
-export function getRequestByCode(code: string): LoanRequest | null {
-  const row = getDb().prepare(`${SELECT_REQUEST} WHERE r.tracking_code = ?`).get(code) as LoanRequestRow | undefined;
-  return row ? mapRequest(row) : null;
+export async function getRequestByCode(code: string): Promise<LoanRequest | null> {
+  const db = await openDB();
+  try {
+    const row = await db.get<LoanRequestRow>(`${SELECT_REQUEST} WHERE r.tracking_code = ?`, [code]);
+    return row ? mapRequest(row) : null;
+  } finally {
+    await db.close();
+  }
 }
 
 /** Privacy-safe version for the public status page (no email, abbreviated name). */
 export function toPublicRequest(r: LoanRequest): PublicLoanRequest {
-  const { requesterEmail: _email, requesterName, ...rest } = r;
-  void _email;
-  const parts = requesterName.trim().split(/\s+/);
+  const parts = r.requesterName.trim().split(/\s+/);
   const display = parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0];
-  return { ...rest, requesterDisplayName: display };
+  return {
+    id: r.id,
+    trackingCode: r.trackingCode,
+    requesterDisplayName: display,
+    department: r.department,
+    equipmentId: r.equipmentId,
+    equipmentName: r.equipmentName,
+    quantity: r.quantity,
+    purpose: r.purpose,
+    neededFrom: r.neededFrom,
+    neededUntil: r.neededUntil,
+    status: r.status,
+    decisionReason: r.decisionReason,
+    decidedBy: r.decidedBy,
+    decidedAt: r.decidedAt,
+    checkedOutBy: r.checkedOutBy,
+    checkedOutAt: r.checkedOutAt,
+    returnedBy: r.returnedBy,
+    returnedAt: r.returnedAt,
+    depotNotes: r.depotNotes,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  };
 }
 
 /** Most recently submitted tracking codes, used by generateStaticParams. */
-export function getRecentTrackingCodes(limit: number): string[] {
-  return (
-    getDb().prepare("SELECT tracking_code FROM loan_requests ORDER BY created_at DESC, id DESC LIMIT ?").all(limit) as {
-      tracking_code: string;
-    }[]
-  ).map((r) => r.tracking_code);
-}
-
-export function listRequests(statuses?: LoanStatus[]): LoanRequest[] {
-  const db = getDb();
-  if (statuses && statuses.length) {
-    const placeholders = statuses.map(() => "?").join(", ");
-    return (
-      db
-        .prepare(`${SELECT_REQUEST} WHERE r.status IN (${placeholders}) ORDER BY r.needed_from, r.created_at`)
-        .all(...statuses) as LoanRequestRow[]
-    ).map(mapRequest);
+export async function getRecentTrackingCodes(limit: number): Promise<string[]> {
+  const db = await openDB();
+  try {
+    const rows = await db.all<{ tracking_code: string }[]>(
+      "SELECT tracking_code FROM loan_requests ORDER BY created_at DESC, id DESC LIMIT ?",
+      [limit],
+    );
+    return rows.map((r) => r.tracking_code);
+  } finally {
+    await db.close();
   }
-  return (db.prepare(`${SELECT_REQUEST} ORDER BY r.created_at DESC`).all() as LoanRequestRow[]).map(mapRequest);
 }
 
-export function getEvents(requestId: number): RequestEvent[] {
-  return (
-    getDb()
-      .prepare(
-        "SELECT id, request_id, action, actor, note, created_at FROM request_events WHERE request_id = ? ORDER BY created_at, id",
-      )
-      .all(requestId) as {
-      id: number;
-      request_id: number;
-      action: RequestEvent["action"];
-      actor: string;
-      note: string | null;
-      created_at: string;
-    }[]
-  ).map((e) => ({
-    id: e.id,
-    requestId: e.request_id,
-    action: e.action,
-    actor: e.actor,
-    note: e.note,
-    createdAt: e.created_at,
-  }));
+export async function listRequests(statuses?: LoanStatus[]): Promise<LoanRequest[]> {
+  const db = await openDB();
+  try {
+    if (statuses && statuses.length > 0) {
+      const placeholders = statuses.map(() => "?").join(", ");
+      const rows = await db.all<LoanRequestRow[]>(
+        `${SELECT_REQUEST} WHERE r.status IN (${placeholders}) ORDER BY r.needed_from, r.created_at`,
+        statuses,
+      );
+      return rows.map(mapRequest);
+    }
+    const rows = await db.all<LoanRequestRow[]>(`${SELECT_REQUEST} ORDER BY r.created_at DESC`);
+    return rows.map(mapRequest);
+  } finally {
+    await db.close();
+  }
 }
 
-export function countByStatus(): Record<LoanStatus | "overdue", number> {
-  const counts: Record<LoanStatus | "overdue", number> = {
-    pending: 0,
-    approved: 0,
-    denied: 0,
-    checked_out: 0,
-    returned: 0,
-    cancelled: 0,
-    overdue: 0,
-  };
-  const rows = getDb().prepare("SELECT status, COUNT(*) AS n FROM loan_requests GROUP BY status").all() as {
-    status: LoanStatus;
-    n: number;
-  }[];
-  for (const r of rows) counts[r.status] = r.n;
-  counts.overdue = (
-    getDb()
-      .prepare("SELECT COUNT(*) AS n FROM loan_requests WHERE status = 'checked_out' AND needed_until < ?")
-      .get(todayLocal()) as { n: number }
-  ).n;
-  return counts;
+export async function getEvents(requestId: number): Promise<RequestEvent[]> {
+  const db = await openDB();
+  try {
+    const rows = await db.all<
+      {
+        id: number;
+        request_id: number;
+        action: RequestEvent["action"];
+        actor: string;
+        note: string | null;
+        created_at: string;
+      }[]
+    >("SELECT id, request_id, action, actor, note, created_at FROM request_events WHERE request_id = ? ORDER BY created_at, id", [
+      requestId,
+    ]);
+    return rows.map((e) => ({
+      id: e.id,
+      requestId: e.request_id,
+      action: e.action,
+      actor: e.actor,
+      note: e.note,
+      createdAt: e.created_at,
+    }));
+  } finally {
+    await db.close();
+  }
+}
+
+export async function countByStatus(): Promise<StatusCounts> {
+  const db = await openDB();
+  try {
+    const counts: StatusCounts = {
+      pending: 0,
+      approved: 0,
+      denied: 0,
+      checked_out: 0,
+      returned: 0,
+      cancelled: 0,
+      overdue: 0,
+    };
+    const rows = await db.all<{ status: LoanStatus; n: number }[]>(
+      "SELECT status, COUNT(*) AS n FROM loan_requests GROUP BY status",
+    );
+    for (const r of rows) {
+      counts[r.status] = r.n;
+    }
+    const overdueRow = await db.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM loan_requests WHERE status = 'checked_out' AND needed_until < ?",
+      [todayLocal()],
+    );
+    counts.overdue = overdueRow ? overdueRow.n : 0;
+    return counts;
+  } finally {
+    await db.close();
+  }
 }
 
 // ------------------------------------------------------------------ decision support
@@ -193,72 +246,72 @@ export function countByStatus(): Record<LoanStatus | "overdue", number> {
  * Builds the information the Coordinator sees next to a pending request.
  * This only REPORTS potential problems; it never approves or denies anything.
  */
-export function getConflictReport(request: LoanRequest): ConflictReport {
-  const db = getDb();
-  const today = todayLocal();
-  const equipment = db
-    .prepare("SELECT total_quantity, status, status_note FROM equipment WHERE id = ?")
-    .get(request.equipmentId) as { total_quantity: number; status: EquipmentStatus; status_note: string | null };
+export async function getConflictReport(request: LoanRequest): Promise<ConflictReport> {
+  const db = await openDB();
+  try {
+    const today = todayLocal();
+    const equipment = await db.get<{ total_quantity: number; status: EquipmentStatus; status_note: string | null }>(
+      "SELECT total_quantity, status, status_note FROM equipment WHERE id = ?",
+      [request.equipmentId],
+    );
+    if (!equipment) {
+      throw new Error(`Equipment ${request.equipmentId} not found`);
+    }
 
-  // Bookings that hold units: approved ones for their date range, and checked-out ones
-  // until they actually come back (an overdue item still blocks the shelf).
-  const holding = (
-    db
-      .prepare(`${SELECT_REQUEST} WHERE r.equipment_id = ? AND r.id != ? AND r.status IN ('approved', 'checked_out')`)
-      .all(request.equipmentId, request.id) as LoanRequestRow[]
-  ).map(mapRequest);
+    // Bookings that hold units: approved ones for their date range, and checked-out ones
+    // until they actually come back (an overdue item still blocks the shelf).
+    const holdingRows = await db.all<LoanRequestRow[]>(
+      `${SELECT_REQUEST} WHERE r.equipment_id = ? AND r.id != ? AND r.status IN ('approved', 'checked_out')`,
+      [request.equipmentId, request.id],
+    );
+    const holding = holdingRows.map(mapRequest);
 
-  const effectiveUntil = (r: LoanRequest) =>
-    r.status === "checked_out" && r.neededUntil < today ? today : r.neededUntil;
-  const overlaps = (r: LoanRequest) => r.neededFrom <= request.neededUntil && effectiveUntil(r) >= request.neededFrom;
+    const effectiveUntil = (r: LoanRequest) =>
+      r.status === "checked_out" && r.neededUntil < today ? today : r.neededUntil;
+    const overlaps = (r: LoanRequest) => r.neededFrom <= request.neededUntil && effectiveUntil(r) >= request.neededFrom;
 
-  const overlappingBookings = holding.filter(overlaps);
+    const overlappingBookings = holding.filter(overlaps);
 
-  // Peak units already committed on any single day of the requested range.
-  let peakCommitted = 0;
-  for (let d = request.neededFrom, i = 0; d <= request.neededUntil && i < 366; d = addDays(d, 1), i++) {
-    const onDay = overlappingBookings
-      .filter((r) => r.neededFrom <= d && effectiveUntil(r) >= d)
-      .reduce((sum, r) => sum + r.quantity, 0);
-    peakCommitted = Math.max(peakCommitted, onDay);
+    // Peak units already committed on any single day of the requested range.
+    let peakCommitted = 0;
+    for (let d = request.neededFrom, i = 0; d <= request.neededUntil && i < 366; d = addDays(d, 1), i++) {
+      const onDay = overlappingBookings
+        .filter((r) => r.neededFrom <= d && effectiveUntil(r) >= d)
+        .reduce((sum, r) => sum + r.quantity, 0);
+      peakCommitted = Math.max(peakCommitted, onDay);
+    }
+
+    const competingRows = await db.all<LoanRequestRow[]>(
+      `${SELECT_REQUEST} WHERE r.equipment_id = ? AND r.id != ? AND r.status = 'pending'
+       AND r.needed_from <= ? AND r.needed_until >= ? ORDER BY r.created_at`,
+      [request.equipmentId, request.id, request.neededUntil, request.neededFrom],
+    );
+    const competingPending = competingRows.map(mapRequest);
+
+    const deptRow = await db.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM loan_requests WHERE department = ? AND id != ? AND status IN ('approved', 'checked_out')",
+      [request.department, request.id],
+    );
+
+    const overdueRow = await db.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM loan_requests WHERE lower(requester_email) = lower(?) AND status = 'checked_out' AND needed_until < ?",
+      [request.requesterEmail, today],
+    );
+
+    return {
+      overlappingBookings,
+      competingPending,
+      peakCommitted,
+      totalQuantity: equipment.total_quantity,
+      exceedsStock: peakCommitted + request.quantity > equipment.total_quantity,
+      equipmentStatus: equipment.status,
+      equipmentStatusNote: equipment.status_note,
+      departmentActiveCount: deptRow ? deptRow.n : 0,
+      requesterOverdueCount: overdueRow ? overdueRow.n : 0,
+    };
+  } finally {
+    await db.close();
   }
-
-  const competingPending = (
-    db
-      .prepare(
-        `${SELECT_REQUEST} WHERE r.equipment_id = ? AND r.id != ? AND r.status = 'pending'
-         AND r.needed_from <= ? AND r.needed_until >= ? ORDER BY r.created_at`,
-      )
-      .all(request.equipmentId, request.id, request.neededUntil, request.neededFrom) as LoanRequestRow[]
-  ).map(mapRequest);
-
-  const departmentActiveCount = (
-    db
-      .prepare(
-        "SELECT COUNT(*) AS n FROM loan_requests WHERE department = ? AND id != ? AND status IN ('approved', 'checked_out')",
-      )
-      .get(request.department, request.id) as { n: number }
-  ).n;
-
-  const requesterOverdueCount = (
-    db
-      .prepare(
-        "SELECT COUNT(*) AS n FROM loan_requests WHERE lower(requester_email) = lower(?) AND status = 'checked_out' AND needed_until < ?",
-      )
-      .get(request.requesterEmail, today) as { n: number }
-  ).n;
-
-  return {
-    overlappingBookings,
-    competingPending,
-    peakCommitted,
-    totalQuantity: equipment.total_quantity,
-    exceedsStock: peakCommitted + request.quantity > equipment.total_quantity,
-    equipmentStatus: equipment.status,
-    equipmentStatusNote: equipment.status_note,
-    departmentActiveCount,
-    requesterOverdueCount,
-  };
 }
 
 /** Quick boolean used to flag rows in the Coordinator's queue. */
@@ -268,44 +321,57 @@ export function hasWarnings(report: ConflictReport): boolean {
 
 // ------------------------------------------------------------------ writes
 
-function addEvent(requestId: number, action: RequestEvent["action"], actor: string, note: string | null) {
-  getDb()
-    .prepare("INSERT INTO request_events (request_id, action, actor, note, created_at) VALUES (?, ?, ?, ?, ?)")
-    .run(requestId, action, actor, note, nowIso());
+async function addEvent(
+  db: Database,
+  requestId: number,
+  action: RequestEvent["action"],
+  actor: string,
+  note: string | null,
+): Promise<void> {
+  await db.run("INSERT INTO request_events (request_id, action, actor, note, created_at) VALUES (?, ?, ?, ?, ?)", [
+    requestId,
+    action,
+    actor,
+    note,
+    nowIso(),
+  ]);
 }
 
-export function createRequest(input: NewLoanRequestInput): { id: number; trackingCode: string } {
-  const db = getDb();
-  const insert = db.prepare(`
-    INSERT INTO loan_requests (tracking_code, requester_name, requester_email, department, equipment_id,
-      quantity, purpose, needed_from, needed_until, status, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`);
-
-  const tx = db.transaction(() => {
+export async function createRequest(input: NewLoanRequestInput): Promise<{ id: number; trackingCode: string }> {
+  const db = await openDB();
+  try {
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = generateTrackingCode();
-      if (db.prepare("SELECT 1 FROM loan_requests WHERE tracking_code = ?").get(code)) continue;
+      const existing = await db.get("SELECT 1 FROM loan_requests WHERE tracking_code = ?", [code]);
+      if (existing) continue;
+
       const now = nowIso();
-      const info = insert.run(
-        code,
-        input.requesterName,
-        input.requesterEmail,
-        input.department,
-        input.equipmentId,
-        input.quantity,
-        input.purpose,
-        input.neededFrom,
-        input.neededUntil,
-        now,
-        now,
+      const result = await db.run(
+        `INSERT INTO loan_requests (tracking_code, requester_name, requester_email, department, equipment_id,
+          quantity, purpose, needed_from, needed_until, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+        [
+          code,
+          input.requesterName,
+          input.requesterEmail,
+          input.department,
+          input.equipmentId,
+          input.quantity,
+          input.purpose,
+          input.neededFrom,
+          input.neededUntil,
+          now,
+          now,
+        ],
       );
-      const id = Number(info.lastInsertRowid);
-      addEvent(id, "submitted", input.requesterName, null);
+      const id = Number(result.lastID);
+      await addEvent(db, id, "submitted", input.requesterName, null);
       return { id, trackingCode: code };
     }
     throw new Error("Could not generate a unique tracking code");
-  });
-  return tx();
+  } finally {
+    await db.close();
+  }
 }
 
 /**
@@ -313,27 +379,29 @@ export function createRequest(input: NewLoanRequestInput): { id: number; trackin
  * state (WHERE status = ...). This blocks invalid jumps such as returning
  * something that was never picked up, and makes double-clicks harmless.
  */
-function transition(
+async function transition(
   id: number,
   from: LoanStatus[],
   setSql: string,
-  params: unknown[],
+  params: (string | number | null)[],
   event: { action: RequestEvent["action"]; actor: string; note: string | null },
-): boolean {
-  const db = getDb();
-  const placeholders = from.map(() => "?").join(", ");
-  const tx = db.transaction(() => {
-    const info = db
-      .prepare(`UPDATE loan_requests SET ${setSql}, updated_at = ? WHERE id = ? AND status IN (${placeholders})`)
-      .run(...params, nowIso(), id, ...from);
-    if (info.changes === 0) return false;
-    addEvent(id, event.action, event.actor, event.note);
+): Promise<boolean> {
+  const db = await openDB();
+  try {
+    const placeholders = from.map(() => "?").join(", ");
+    const result = await db.run(
+      `UPDATE loan_requests SET ${setSql}, updated_at = ? WHERE id = ? AND status IN (${placeholders})`,
+      [...params, nowIso(), id, ...from],
+    );
+    if (!result.changes || result.changes === 0) return false;
+    await addEvent(db, id, event.action, event.actor, event.note);
     return true;
-  });
-  return tx();
+  } finally {
+    await db.close();
+  }
 }
 
-export function approveRequest(id: number, actor: string, note: string | null): boolean {
+export async function approveRequest(id: number, actor: string, note: string | null): Promise<boolean> {
   return transition(
     id,
     ["pending"],
@@ -343,7 +411,7 @@ export function approveRequest(id: number, actor: string, note: string | null): 
   );
 }
 
-export function denyRequest(id: number, actor: string, reason: string): boolean {
+export async function denyRequest(id: number, actor: string, reason: string): Promise<boolean> {
   return transition(
     id,
     ["pending"],
@@ -353,7 +421,7 @@ export function denyRequest(id: number, actor: string, reason: string): boolean 
   );
 }
 
-export function cancelRequest(id: number, actor: string, reason: string): boolean {
+export async function cancelRequest(id: number, actor: string, reason: string): Promise<boolean> {
   return transition(
     id,
     ["pending", "approved"],
@@ -363,7 +431,7 @@ export function cancelRequest(id: number, actor: string, reason: string): boolea
   );
 }
 
-export function checkOutRequest(id: number, actor: string, note: string | null): boolean {
+export async function checkOutRequest(id: number, actor: string, note: string | null): Promise<boolean> {
   return transition(
     id,
     ["approved"],
@@ -373,7 +441,7 @@ export function checkOutRequest(id: number, actor: string, note: string | null):
   );
 }
 
-export function returnRequest(id: number, actor: string, note: string | null): boolean {
+export async function returnRequest(id: number, actor: string, note: string | null): Promise<boolean> {
   return transition(
     id,
     ["checked_out"],

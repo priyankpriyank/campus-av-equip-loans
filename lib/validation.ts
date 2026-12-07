@@ -5,7 +5,7 @@
  */
 import { DEPARTMENTS } from "./departments";
 import { daysBetween, isValidIsoDate, todayLocal } from "./dates";
-import type { Equipment, NewLoanRequestInput } from "./types";
+import type { EquipmentStatus, NewLoanRequestInput } from "./types";
 
 export const MAX_LOAN_DAYS = 14;
 export const MAX_DAYS_AHEAD = 180;
@@ -14,12 +14,45 @@ export const PURPOSE_MAX = 500;
 export const EMAIL_DOMAIN = "mohawkcollege.ca";
 
 /** Raw values exactly as they come out of the form (everything is a string). */
-export type LoanRequestFormValues = Record<keyof NewLoanRequestInput, string>;
-export type LoanRequestField = keyof NewLoanRequestInput;
-export type LoanRequestErrors = Partial<Record<LoanRequestField, string>>;
+export interface LoanRequestFormValues {
+  requesterName: string;
+  requesterEmail: string;
+  department: string;
+  equipmentId: string;
+  quantity: string;
+  purpose: string;
+  neededFrom: string;
+  neededUntil: string;
+}
+
+export type LoanRequestField =
+  | "requesterName"
+  | "requesterEmail"
+  | "department"
+  | "equipmentId"
+  | "quantity"
+  | "purpose"
+  | "neededFrom"
+  | "neededUntil";
+
+export interface LoanRequestErrors {
+  requesterName?: string;
+  requesterEmail?: string;
+  department?: string;
+  equipmentId?: string;
+  quantity?: string;
+  purpose?: string;
+  neededFrom?: string;
+  neededUntil?: string;
+}
 
 /** Minimal equipment info the validator needs (works with the full Equipment type too). */
-export type EquipmentForValidation = Pick<Equipment, "id" | "name" | "totalQuantity" | "status">;
+export interface EquipmentForValidation {
+  id: number;
+  name: string;
+  totalQuantity: number;
+  status: EquipmentStatus;
+}
 
 const NAME_PATTERN = /^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’.\-]*(\s+[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’.\-]*)+$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -48,7 +81,7 @@ export function validateLoanRequest(
 
   // 3. Department must be one from the list.
   if (!values.department) errors.department = "Please choose your department.";
-  else if (!(DEPARTMENTS as readonly string[]).includes(values.department))
+  else if (!DEPARTMENTS.includes(values.department))
     errors.department = "Please choose a department from the list.";
 
   // 4. Equipment must be a real, borrowable item.

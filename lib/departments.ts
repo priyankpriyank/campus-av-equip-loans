@@ -3,7 +3,7 @@
  * replaced with a dropdown so a department is always spelled the same way,
  * which is what makes "how much is this department borrowing?" answerable.
  */
-export const DEPARTMENTS = [
+export const DEPARTMENTS: string[] = [
   "Athletics",
   "Business",
   "Community & Continuing Education",
@@ -16,6 +16,4 @@ export const DEPARTMENTS = [
   "Nursing",
   "Skilled Trades",
   "Student Services",
-] as const;
-
-export type Department = (typeof DEPARTMENTS)[number];
+];

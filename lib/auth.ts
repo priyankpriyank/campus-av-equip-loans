@@ -3,7 +3,7 @@ import type { NextAuthOptions, Session } from "next-auth";
 import { getServerSession } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { redirect } from "next/navigation";
-import { getDb } from "./db";
+import { openDB } from "./db";
 import type { StaffRole } from "./types";
 
 interface UserRow {
@@ -29,18 +29,26 @@ export const authOptions: NextAuthOptions = {
         const password = credentials?.password ?? "";
         if (!username || !password) return null;
 
-        const row = getDb()
-          .prepare("SELECT id, username, password_hash, display_name, role FROM users WHERE lower(username) = ?")
-          .get(username) as UserRow | undefined;
-        if (!row) return null;
-        if (!bcrypt.compareSync(password, row.password_hash)) return null;
+        const db = await openDB();
+        try {
+          const row = await db.get<UserRow>(
+            "SELECT id, username, password_hash, display_name, role FROM users WHERE lower(username) = ?",
+            [username],
+          );
+          if (!row) return null;
 
-        return {
-          id: String(row.id),
-          username: row.username,
-          name: row.display_name,
-          role: row.role,
-        };
+          const passwordMatches = await bcrypt.compare(password, row.password_hash);
+          if (!passwordMatches) return null;
+
+          return {
+            id: String(row.id),
+            username: row.username,
+            name: row.display_name,
+            role: row.role,
+          };
+        } finally {
+          await db.close();
+        }
       },
     }),
   ],

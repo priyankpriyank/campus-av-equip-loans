@@ -1,4 +1,4 @@
-import { getDb, nowIso } from "./db";
+import { openDB, nowIso } from "./db";
 import type { Equipment, EquipmentStatus, EquipmentWithAvailability } from "./types";
 
 interface EquipmentRow {
@@ -43,9 +43,15 @@ const AVAILABILITY_SQL = `
   FROM equipment e`;
 
 /** All equipment with live availability counts (retired items excluded unless asked for). */
-export function getEquipmentWithAvailability(includeRetired = false): EquipmentWithAvailability[] {
-  const sql = `${AVAILABILITY_SQL} ${includeRetired ? "" : "WHERE e.status != 'retired'"} ORDER BY e.category, e.name`;
-  return (getDb().prepare(sql).all() as EquipmentRow[]).map(withAvailability);
+export async function getEquipmentWithAvailability(includeRetired = false): Promise<EquipmentWithAvailability[]> {
+  const db = await openDB();
+  try {
+    const sql = `${AVAILABILITY_SQL} ${includeRetired ? "" : "WHERE e.status != 'retired'"} ORDER BY e.category, e.name`;
+    const rows = await db.all<EquipmentRow[]>(sql);
+    return rows.map(withAvailability);
+  } finally {
+    await db.close();
+  }
 }
 
 export interface EquipmentFilter {
@@ -60,11 +66,12 @@ export interface EquipmentFilter {
 }
 
 /** Filtered equipment list, used by the search API endpoint. */
-export function searchEquipment(filter: EquipmentFilter): EquipmentWithAvailability[] {
+export async function searchEquipment(filter: EquipmentFilter): Promise<EquipmentWithAvailability[]> {
   const q = filter.q?.trim().toLowerCase();
   const category = filter.category?.trim().toLowerCase();
   const status = filter.status?.trim().toLowerCase();
-  return getEquipmentWithAvailability(status === "retired").filter((e) => {
+  const items = await getEquipmentWithAvailability(status === "retired");
+  return items.filter((e) => {
     if (q && ![e.name, e.category, e.description].some((f) => f.toLowerCase().includes(q))) return false;
     if (category && e.category.toLowerCase() !== category) return false;
     if (status && e.status !== status) return false;
@@ -74,47 +81,79 @@ export function searchEquipment(filter: EquipmentFilter): EquipmentWithAvailabil
 }
 
 /** Items a requester is allowed to ask for (anything not retired). */
-export function getRequestableEquipment(): Equipment[] {
-  const rows = getDb()
-    .prepare("SELECT * FROM equipment WHERE status != 'retired' ORDER BY category, name")
-    .all() as EquipmentRow[];
-  return rows.map(mapEquipment);
+export async function getRequestableEquipment(): Promise<Equipment[]> {
+  const db = await openDB();
+  try {
+    const rows = await db.all<EquipmentRow[]>(
+      "SELECT * FROM equipment WHERE status != 'retired' ORDER BY category, name",
+    );
+    return rows.map(mapEquipment);
+  } finally {
+    await db.close();
+  }
 }
 
-export function getEquipmentById(id: number): Equipment | null {
-  const row = getDb().prepare("SELECT * FROM equipment WHERE id = ?").get(id) as EquipmentRow | undefined;
-  return row ? mapEquipment(row) : null;
+export async function getEquipmentById(id: number): Promise<Equipment | null> {
+  const db = await openDB();
+  try {
+    const row = await db.get<EquipmentRow>("SELECT * FROM equipment WHERE id = ?", [id]);
+    return row ? mapEquipment(row) : null;
+  } finally {
+    await db.close();
+  }
 }
 
-export function getCategories(): string[] {
-  return (getDb().prepare("SELECT DISTINCT category FROM equipment ORDER BY category").all() as { category: string }[]).map(
-    (r) => r.category,
-  );
+export async function getCategories(): Promise<string[]> {
+  const db = await openDB();
+  try {
+    const rows = await db.all<{ category: string }[]>("SELECT DISTINCT category FROM equipment ORDER BY category");
+    return rows.map((r) => r.category);
+  } finally {
+    await db.close();
+  }
 }
 
-export function createEquipment(input: {
+export async function createEquipment(input: {
   name: string;
   category: string;
   description: string;
   totalQuantity: number;
-}): number {
-  const info = getDb()
-    .prepare(
+}): Promise<number> {
+  const db = await openDB();
+  try {
+    const result = await db.run(
       "INSERT INTO equipment (name, category, description, total_quantity, status, created_at) VALUES (?, ?, ?, ?, 'active', ?)",
-    )
-    .run(input.name, input.category, input.description, input.totalQuantity, nowIso());
-  return Number(info.lastInsertRowid);
+      [input.name, input.category, input.description, input.totalQuantity, nowIso()],
+    );
+    return Number(result.lastID);
+  } finally {
+    await db.close();
+  }
 }
 
-export function updateEquipment(
+export async function updateEquipment(
   id: number,
   input: { totalQuantity: number; status: EquipmentStatus; statusNote: string | null },
-): void {
-  getDb()
-    .prepare("UPDATE equipment SET total_quantity = ?, status = ?, status_note = ? WHERE id = ?")
-    .run(input.totalQuantity, input.status, input.statusNote, id);
+): Promise<void> {
+  const db = await openDB();
+  try {
+    await db.run("UPDATE equipment SET total_quantity = ?, status = ?, status_note = ? WHERE id = ?", [
+      input.totalQuantity,
+      input.status,
+      input.statusNote,
+      id,
+    ]);
+  } finally {
+    await db.close();
+  }
 }
 
-export function equipmentNameExists(name: string): boolean {
-  return !!getDb().prepare("SELECT 1 FROM equipment WHERE lower(name) = lower(?)").get(name.trim());
+export async function equipmentNameExists(name: string): Promise<boolean> {
+  const db = await openDB();
+  try {
+    const row = await db.get("SELECT 1 FROM equipment WHERE lower(name) = lower(?)", [name.trim()]);
+    return Boolean(row);
+  } finally {
+    await db.close();
+  }
 }
