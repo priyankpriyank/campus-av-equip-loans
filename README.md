@@ -1,6 +1,6 @@
 # Campus AV & Equipment Loans
 
-Web application replacing the manual spreadsheet-based campus equipment loan process for Mohawk College's Equipment Depot. Built with Next.js (App Router), TypeScript, Tailwind CSS, SQLite (`sqlite` + `sqlite3`), and NextAuth.js.
+Web application replacing the manual spreadsheet-based campus equipment loan process for Mohawk College's Equipment Depot. Built with Next.js (App Router), TypeScript, Tailwind CSS, SQLite, and NextAuth.js.
 
 ## Quick Start
 

@@ -1,0 +1,812 @@
+# PROJECT #2: CAMPUS AV & EQUIPMENT LOANS
+# AI ASSISTANCE LOG
+
+**PROJECT:** Campus AV & Equipment Loans – Equipment Loan Management System
+
+**COURSE:** Emerging Web Technologies – Mohawk College
+
+**STUDENT:** Priyank Vora
+
+**AI TOOL USED:** ChatGPT by OpenAI
+
+## PURPOSE OF THIS DOCUMENT
+
+This document records the significant AI assistance used during the development of Project #2.
+
+It documents:
+- The questions and prompts provided to ChatGPT.
+- The technical guidance and code suggestions received.
+- The files and application components involved.
+- The problems encountered and solutions implemented.
+- The implementation decisions and verification performed.
+
+---
+
+=========================================================================================================================================================
+## ENTRY 01 – PROJECT REQUIREMENTS AND FILE STRUCTURE
+=========================================================================================================================================================
+
+**AI TOOL:** ChatGPT (OpenAI)
+
+**DATE:** December 7 2026
+
+**PROMPT / INPUT:**
+
+I provided the Project #2 assignment requirements and asked ChatGPT to explain what the project involved, what features were required, and how the application should be organized.
+
+I also asked:
+- How many code files would be needed?
+- Which files should be included in the submission?
+- What folder structure would be suitable for the Next.js application?
+
+**AI RESPONSE:**
+
+ChatGPT explained that the application would replace the manual AV and equipment loan request process with a web-based system involving three different roles:
+
+1. Requester – Browse equipment, submit loan requests, and check request status.
+2. Coordinator – Review requests and manually approve or deny them.
+3. Depot Staff – Record equipment pickup and return.
+
+ChatGPT recommended using the Next.js App Router and organizing the application into separate folders for pages, components, server actions, database operations, authentication, and shared types.
+
+**FILES INVOLVED:**
+
+```text
+campus-av-loans/
+├── app/
+├── components/
+├── db/
+├── lib/
+├── scripts/
+├── types/
+├── package.json
+└── README.md
+```
+
+**REVIEW / VERIFICATION:**
+
+I reviewed the suggested structure against the assignment requirements and used it as a reference when organizing my project.
+
+**CHANGES / DECISIONS:**
+
+I organized my project into separate folders for pages, components, database logic, server actions, authentication, and TypeScript types. I also kept the Git repository and project configuration files as part of the project.
+
+---
+
+=========================================================================================================================================================
+## ENTRY 02 – PACKAGE ANALYSIS AND PROJECT SETUP
+=========================================================================================================================================================
+
+
+**AI TOOL:** ChatGPT (OpenAI)
+
+**DATE:** December 7 2026
+
+**PROMPT / INPUT:**
+
+I asked ChatGPT to analyze the packages required for Project #2 before starting implementation.
+
+I wanted to understand:
+- Which packages were needed for Next.js and TypeScript.
+- What was required for SQLite database integration.
+- What was required for staff authentication.
+- Which packages were necessary for validation and other application functionality.
+- How to initialize and configure the project.
+
+**AI RESPONSE:**
+
+ChatGPT helped identify the application's technical dependencies based on the assignment requirements.
+
+The setup discussion covered:
+1. Next.js with the App Router and TypeScript.
+2. SQLite database integration.
+3. NextAuth Credentials authentication for staff accounts.
+4. Password handling for authenticated users.
+5. Database setup and seed scripts.
+6. Environment configuration and project scripts.
+
+ChatGPT recommended keeping the dependencies focused on the actual requirements rather than installing unnecessary packages.
+
+**FILES INVOLVED:**
+
+```text
+package.json
+.env.example
+.gitignore
+next.config.ts
+tsconfig.json
+```
+
+**REVIEW / VERIFICATION:**
+
+I reviewed the package and setup recommendations and used them as a reference for preparing the Next.js project.
+
+**CHANGES / DECISIONS:**
+
+I maintained a dedicated `.env.example` file for documenting required environment variables and kept project configuration separate from application code.
+
+---
+
+=========================================================================================================================================================
+## ENTRY 03 – DATA LAYER AND DATABASE SETUP SCRIPT
+=========================================================================================================================================================
+
+
+**AI TOOL:** ChatGPT (OpenAI)
+
+**DATE:** December 7 2026
+
+**PROMPT / INPUT:**
+
+I asked ChatGPT to help design the data layer for the Campus AV & Equipment Loans application.
+
+I specifically requested:
+- A normalized five-table SQLite database schema.
+- A shared TypeScript `LoanRequest` type.
+- A setup script that creates the database tables.
+- Seed data for staff accounts, equipment, and sample loan requests.
+
+**AI RESPONSE:**
+
+ChatGPT helped plan a five-table SQLite schema and recommended defining the loan request structure once in a shared TypeScript file.
+
+**1. Database schema – `db/schema.sql`**
+
+The schema was intended to organize the application's data into separate related tables instead of storing everything in one large table.
+
+**2. Shared type – `lib/types.ts`**
+
+ChatGPT recommended defining a reusable `LoanRequest` type so that different parts of the application would use a consistent request structure.
+
+Illustrative example:
+
+```ts
+// lib/types.ts
+
+export interface LoanRequest {
+  id: number;
+  trackingCode: string;
+  requesterName: string;
+  status: string;
+}
+```
+
+**3. Setup script – `scripts/setup.mjs`**
+
+ChatGPT helped plan a setup script to:
+- Create the five database tables.
+- Create a Coordinator account.
+- Create a Depot Staff account.
+- Insert 10 equipment items.
+- Insert 9 sample loan requests.
+
+**FILES INVOLVED:**
+
+```text
+db/schema.sql
+lib/types.ts
+lib/db.ts
+scripts/setup.mjs
+```
+
+**REVIEW / VERIFICATION:**
+
+I reviewed the proposed database organization and setup approach against the application's three-role workflow.
+
+**CHANGES / DECISIONS:**
+
+I used a shared `LoanRequest` type and a dedicated database setup script to keep the database structure and initialization separate from the application pages.
+
+---
+
+=========================================================================================================================================================
+## ENTRY 04 – COORDINATOR AND DEPOT STAFF WORKFLOWS
+=========================================================================================================================================================
+
+
+**AI TOOL:** ChatGPT (OpenAI)
+
+**DATE:** December 7 2026
+
+**PROMPT / INPUT:**
+
+I asked ChatGPT to explain how the Coordinator and Depot Staff workflows should work and how many files would be required to implement them.
+
+I wanted to understand how each role would interact with loan requests and how the application should separate their permissions.
+
+**AI RESPONSE:**
+
+ChatGPT explained that the Coordinator and Depot Staff should have separate responsibilities.
+
+**Coordinator workflow:**
+
+1. Log in using Coordinator credentials.
+2. View submitted loan requests.
+3. Review request details and equipment availability.
+4. Manually approve or deny a request.
+5. Manage equipment information.
+6. Enable or disable the public API endpoints through application settings.
+
+**Depot Staff workflow:**
+
+1. Log in using Depot Staff credentials.
+2. View requests that have been approved.
+3. Mark equipment as picked up.
+4. Mark equipment as returned.
+5. Update the request lifecycle through the appropriate actions.
+
+ChatGPT emphasized that approval and denial must remain a manual Coordinator decision. The application could identify possible date conflicts, but should not automatically approve or deny requests.
+
+It also recommended separating the two roles' pages, components, and server actions.
+
+**FILES INVOLVED:**
+
+```text
+app/coordinator/
+├── layout.tsx
+├── page.tsx
+├── equipment/
+├── requests/
+└── settings/
+
+app/depot/
+├── layout.tsx
+└── page.tsx
+
+app/actions/
+├── coordinator.ts
+└── depot.ts
+
+components/coordinator/
+components/depot/
+```
+
+**REVIEW / VERIFICATION:**
+
+I reviewed the suggested workflows and considered how they would fit into the overall request lifecycle.
+
+**CHANGES / DECISIONS:**
+
+I kept Coordinator and Depot Staff functionality in separate sections of the application. I also separated their server actions and reusable form components.
+
+---
+
+
+=========================================================================================================================================================
+## ENTRY 05 – AUTHENTICATION AND ROLE-BASED ACCESS CONTROL
+=========================================================================================================================================================
+
+**AI TOOL:** ChatGPT (OpenAI)
+
+**DATE:** December 7 2026
+
+**PROMPT / INPUT:**
+
+I asked ChatGPT for help implementing authentication and role-based access control.
+
+I wanted to understand:
+- How Coordinator and Depot Staff login should work.
+- How to use NextAuth v4 Credentials authentication.
+- How to store the user's role in the session.
+- How to protect pages based on the logged-in user's role.
+- How to prevent unauthorized users from executing staff actions.
+
+**AI RESPONSE:**
+
+ChatGPT recommended using NextAuth v4 with the Credentials provider.
+
+The proposed implementation involved:
+
+1. Validating staff credentials.
+2. Returning the authenticated user's information, including their role.
+3. Storing the role in the JWT.
+4. Forwarding the role into the session.
+5. Checking the session role in protected layouts.
+6. Enforcing role checks inside protected server actions.
+
+ChatGPT explained that authentication and authorization are different:
+- Authentication determines who the user is.
+- Authorization determines what the user is allowed to do.
+
+It also recommended using a separate unauthorized page for users who attempt to access a section they do not have permission to use.
+
+**FILES INVOLVED:**
+
+```text
+lib/auth.ts
+app/login/page.tsx
+app/unauthorized/page.tsx
+app/api/auth/[...nextauth]/route.ts
+app/coordinator/layout.tsx
+app/depot/layout.tsx
+app/actions/coordinator.ts
+app/actions/depot.ts
+types/next-auth.d.ts
+```
+
+**CODE GUIDANCE:**
+
+ChatGPT explained that the role must be forwarded through the JWT and session callbacks:
+
+```ts
+async jwt({ token, user }) {
+  if (user) {
+    token.role = user.role;
+  }
+
+  return token;
+}
+```
+
+The session callback then makes the role available to the application:
+
+```ts
+async session({ session, token }) {
+  if (session.user) {
+    session.user.role = token.role;
+  }
+
+  return session;
+}
+```
+
+**REVIEW / VERIFICATION:**
+
+I reviewed the recommended authentication flow and the files responsible for login, sessions, and role protection.
+
+**CHANGES / DECISIONS:**
+
+I followed a role-based approach using NextAuth and planned separate access restrictions for Coordinator and Depot Staff.
+
+---
+
+=========================================================================================================================================================
+## ENTRY 06 – ERROR: MISSING `'use client'` DIRECTIVE
+=========================================================================================================================================================
+
+
+**AI TOOL:** ChatGPT (OpenAI)
+
+**DATE:** December 10, 2026
+
+**PROBLEM DESCRIPTION:**
+
+During the development of the Next.js application, I identified a potential issue involving interactive components.
+
+In the App Router, components are Server Components by default. Interactive features such as React hooks and event handlers require Client Components.
+
+Examples include:
+- `useState()`
+- `usePathname()`
+- `onSubmit`
+- `onClick`
+
+**PROMPT / INPUT:**
+
+I explained the issue to ChatGPT and asked how to fix it without rewriting the entire application.
+
+I wanted to know which existing files should use the `'use client'` directive.
+
+**AI RESPONSE:**
+
+ChatGPT explained that the directive must be added at the top of components that require client-side functionality.
+
+Example:
+
+```tsx
+// components/RequestForm.tsx
+
+"use client";
+
+import { useState } from "react";
+```
+
+ChatGPT identified the following components as files worth checking:
+
+```text
+components/RequestForm.tsx
+components/LoginForm.tsx
+components/TrackingLookupForm.tsx
+components/SignOutButton.tsx
+components/NavBar.tsx
+components/coordinator/DecisionForm.tsx
+components/coordinator/ApiToggleForm.tsx
+components/depot/DepotActionForm.tsx
+```
+
+ChatGPT also explained that `'use client'` should not be added to every page or component automatically.
+
+Server Components can still render Client Components, allowing the application to keep database operations and server-side logic on the server.
+
+**REVIEW / VERIFICATION:**
+
+I reviewed the list of interactive components and the recommended locations for the directive.
+
+**CHANGES / DECISIONS:**
+
+The recommended fix was to add `'use client'` only to components that use client-side hooks or browser event handlers, while keeping server-side pages and database logic as Server Components.
+
+**VERIFICATION STATUS:**
+
+The suggested changes and build check were provided as guidance. A successful build after applying them has not been recorded in this entry.
+
+---
+
+=========================================================================================================================================================
+## ENTRY 07 – ERROR: CUSTOM ROLE MISSING FROM NEXTAUTH SESSION
+=========================================================================================================================================================
+
+
+**AI TOOL:** ChatGPT (OpenAI)
+
+**DATE:** December 10, 2026
+
+**PROBLEM DESCRIPTION:**
+
+A custom `role` property may be returned during authentication but still be unavailable through `session.user.role`.
+
+This creates problems when checking whether the logged-in user is a Coordinator or Depot Staff member.
+
+**PROMPT / INPUT:**
+
+I asked ChatGPT how to correctly pass the custom role through NextAuth and make TypeScript recognize it.
+
+I wanted to understand why returning the role from `authorize()` alone was not sufficient.
+
+**AI RESPONSE:**
+
+ChatGPT explained that the role must be forwarded through both NextAuth callbacks.
+
+The recommended process was:
+
+1. Return the role from `authorize()`.
+2. Store the role in `token.role` inside the JWT callback.
+3. Copy the role from the token into `session.user.role`.
+4. Extend the NextAuth TypeScript interfaces.
+
+**FILES INVOLVED:**
+
+```text
+lib/auth.ts
+types/next-auth.d.ts
+```
+
+**CODE GUIDANCE:**
+
+The `authorize()` function should return the user's role:
+
+```ts
+return {
+  id: user.id.toString(),
+  name: user.name,
+  email: user.email,
+  role: user.role,
+};
+```
+
+The TypeScript declaration file should extend the session and JWT types:
+
+```ts
+// types/next-auth.d.ts
+
+import NextAuth, { DefaultSession } from "next-auth";
+
+declare module "next-auth" {
+  interface Session {
+    user: {
+      id: string;
+      role: "COORDINATOR" | "DEPOT";
+    } & DefaultSession["user"];
+  }
+
+  interface User {
+    role: "COORDINATOR" | "DEPOT";
+  }
+}
+```
+
+ChatGPT also recommended extending the JWT interface:
+
+```ts
+declare module "next-auth/jwt" {
+  interface JWT {
+    role?: "COORDINATOR" | "DEPOT";
+  }
+}
+```
+
+The role values must match the actual values stored in the database.
+
+**REVIEW / VERIFICATION:**
+
+I reviewed the suggested callback changes and the TypeScript declaration approach.
+
+**CHANGES / DECISIONS:**
+
+I identified `lib/auth.ts` and `types/next-auth.d.ts` as the two main files responsible for carrying and typing the custom role.
+
+**VERIFICATION STATUS:**
+
+The recommended code changes were provided. Successful login and role-specific access tests have not been recorded in this entry.
+
+---
+
+=========================================================================================================================================================
+## ENTRY 08 – ERROR: STALE PAGES AFTER SERVER ACTIONS
+=========================================================================================================================================================
+
+
+**AI TOOL:** ChatGPT (OpenAI)
+
+**DATE:** December 10, 2026
+
+**PROBLEM DESCRIPTION:**
+
+The application uses SQLite to store loan request information and Next.js pages to display request statuses.
+
+When a Server Action updates a request in the database, previously generated pages may continue showing old information.
+
+For example, after a Coordinator approves a request, the public tracking page could still display its previous status.
+
+This is especially important because the project uses static generation and time-based revalidation for some public pages.
+
+**PROMPT / INPUT:**
+
+I asked ChatGPT how to ensure that pages refresh after database updates.
+
+I wanted a solution that would work across the Requester, Coordinator, and Depot Staff workflows without repeating the same revalidation code everywhere.
+
+**AI RESPONSE:**
+
+ChatGPT recommended using Next.js `revalidatePath()` after successful database updates.
+
+It also suggested keeping the revalidation logic in a shared helper file.
+
+**FILES INVOLVED:**
+
+```text
+lib/revalidate.ts
+app/actions/requester.ts
+app/actions/coordinator.ts
+app/actions/depot.ts
+```
+
+**CODE GUIDANCE:**
+
+ChatGPT suggested creating a reusable function:
+
+```ts
+// lib/revalidate.ts
+
+import { revalidatePath } from "next/cache";
+
+export function revalidateLoanPages(code?: string) {
+  revalidatePath("/equipment");
+  revalidatePath("/status");
+
+  if (code) {
+    revalidatePath(`/status/${code}`);
+  }
+
+  revalidatePath("/coordinator");
+  revalidatePath("/depot");
+}
+```
+
+The function could then be called after a Coordinator updates a request:
+
+```ts
+// app/actions/coordinator.ts
+
+revalidateLoanPages(request.trackingCode);
+```
+
+The same approach could be used after Depot Staff marks equipment as picked up or returned.
+
+For a newly submitted request, the Requester action could call:
+
+```ts
+// app/actions/requester.ts
+
+revalidateLoanPages(trackingCode);
+```
+
+ChatGPT emphasized that revalidation should happen only after the database operation succeeds.
+
+It also explained that a dynamic route pattern can be invalidated using:
+
+```ts
+revalidatePath("/status/[code]", "page");
+```
+
+**REVIEW / VERIFICATION:**
+
+I reviewed the shared helper approach and identified the three server-action files that need to refresh relevant pages after successful updates.
+
+**CHANGES / DECISIONS:**
+
+I chose to centralize the revalidation logic in `lib/revalidate.ts` rather than repeating several `revalidatePath()` calls in every server action.
+
+**VERIFICATION STATUS:**
+
+The code snippets and recommended approach were provided. Testing the complete request lifecycle after applying these changes has not been recorded in this entry.
+
+---
+
+=========================================================================================================================================================
+## ENTRY 09 – SWITCHING SQLITE FROM `better-sqlite3` TO `sqlite` + `sqlite3`
+=========================================================================================================================================================
+
+
+**AI TOOL:** ChatGPT (OpenAI)
+
+**DATE:** December 8, 2026
+
+**PROBLEM DESCRIPTION:**
+
+The initial database layer was built using `better-sqlite3`, which uses synchronous database calls such as:
+
+```js
+db.prepare(...).get()
+```
+
+It also used `globalThis` caching.
+
+When I cross-checked the project against my Weeks 1–13 course slides and Project #1, I noticed that the course taught the asynchronous `sqlite` + `sqlite3` approach.
+
+The course approach uses:
+- `sqlite3` as the SQLite driver.
+- `sqlite` as the promise-based wrapper.
+- `open()` to establish the database connection.
+- Asynchronous database methods such as `db.exec()`, `db.run()`, `db.get()`, `db.all()`, and `db.close()`.
+
+**PROMPT / INPUT:**
+
+I shared my course slide decks and Project #1 database implementation (`models/database.js`).
+
+The Project #1 implementation used:
+
+```javascript
+const sqlite3 = require("sqlite3").verbose();
+const sqlite = require("sqlite");
+
+const db = await sqlite.open({
+    filename: databaseFile,
+    driver: sqlite3.Database
+});
+```
+
+I asked ChatGPT to switch the database layer from `better-sqlite3` to the asynchronous `sqlite` + `sqlite3` approach taught in class.
+
+**AI RESPONSE:**
+
+ChatGPT recommended uninstalling `better-sqlite3` and `@types/better-sqlite3` and installing `sqlite` and `sqlite3`.
+
+It then helped rewrite `lib/db.ts` using an asynchronous `openDB()` helper.
+
+**CODE GUIDANCE:**
+
+```typescript
+// lib/db.ts
+
+import sqlite3 from "sqlite3";
+import { open, type Database } from "sqlite";
+import fs from "node:fs";
+import path from "node:path";
+
+const DB_PATH = path.join(process.cwd(), "data", "loans.db");
+
+export async function openDB(): Promise<Database> {
+  if (!fs.existsSync(DB_PATH)) {
+    throw new Error(
+      `Database not found at ${DB_PATH}. Run "npm run setup" first.`
+    );
+  }
+
+  const db = await open({
+    filename: DB_PATH,
+    driver: sqlite3.Database,
+  });
+
+  await db.exec("PRAGMA foreign_keys = ON;");
+
+  return db;
+}
+```
+
+ChatGPT also helped update the database helper files:
+
+- `lib/equipment.ts`
+- `lib/requests.ts`
+- `lib/settings.ts`
+- `lib/auth.ts`
+
+The changes adapted database operations to asynchronous calls and used `try/finally` to close database connections cleanly.
+
+ChatGPT also recommended configuring Next.js to treat the native SQLite driver as an external server package so that the build system would not attempt to bundle it.
+
+**FILE: `next.config.ts`**
+
+```typescript
+const nextConfig: NextConfig = {
+  agentRules: false,
+  serverExternalPackages: ["sqlite3"],
+};
+```
+
+**FILES INVOLVED:**
+
+```text
+package.json
+next.config.ts
+lib/db.ts
+lib/equipment.ts
+lib/requests.ts
+lib/settings.ts
+lib/auth.ts
+scripts/setup.mjs
+```
+
+**REVIEW / VERIFICATION:**
+
+I verified the database migration by running:
+
+```bash
+npm run setup
+npm run lint
+npm run build
+```
+
+All three staff accounts, 10 equipment items, and 9 sample requests were seeded into `data/loans.db` successfully.
+
+The Next.js build also compiled with zero errors.
+
+**CHANGES / DECISIONS:**
+
+I kept the asynchronous `sqlite` + `sqlite3` implementation so that the database code matches the exact pattern taught across Weeks 1–13.
+
+This also made the database implementation consistent with the approach I had already used in Project #1.
+
+---
+
+=========================================================================================================================================================
+## FINAL SUMMARY
+=========================================================================================================================================================
+
+
+ChatGPT was used as a development assistant during the planning and implementation of the Campus AV & Equipment Loans application.
+
+The significant areas of assistance included:
+
+1. Understanding the assignment and planning the project structure.
+2. Analyzing packages and initial project setup.
+3. Designing the SQLite data layer and setup script.
+4. Planning the Coordinator and Depot Staff workflows.
+5. Implementing NextAuth authentication and role-based access control.
+6. Understanding the Server Component and Client Component distinction.
+7. Troubleshooting custom role handling in NextAuth sessions.
+8. Understanding Next.js page revalidation after Server Actions.
+9. Migrating the database implementation from `better-sqlite3` to the asynchronous `sqlite` + `sqlite3` approach taught in class.
+
+The database migration was verified by running the setup, lint, and build commands successfully. The setup script seeded the staff accounts, equipment entries, and sample requests into the SQLite database.
+
+The code suggestions were reviewed in relation to the course material and existing project structure. The final implementation and verification remain the responsibility of the student. Changes and testing results are documented based on the work completed.
+
+**AI TOOL:** ChatGPT by OpenAI
+
+**PROJECT:** Campus AV & Equipment Loans – Project #2
+
+DECLARATION:
+I used AI tools to assist with application source code,
+debugging, and implementation as permitted by the assignment.
+
+I did NOT use AI tools to:
+- Create the video or its content
+- Write the design justification narration
+- Write the process documentation narration
+
+All testing, verification, and final modifications were
+performed by me. I reviewed all AI-generated code before
+using it and made changes where necessary.
+
+
